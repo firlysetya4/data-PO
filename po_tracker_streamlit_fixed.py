@@ -222,6 +222,7 @@ if not df.empty:
     done_count = int((df["status"] == "Done").sum())
     # atau jika masih ada 'Closed' dalam data
     done_count = int((df["status"].isin(["Done","Closed"])).sum())
+    df['status'] = df['status'].replace({'Closed': 'Done'})
 
 
     
