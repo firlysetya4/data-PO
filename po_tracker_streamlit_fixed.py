@@ -171,10 +171,16 @@ def import_excel(uploaded_file):
             po_date = pd.to_datetime(date_value, errors="raise").date()
 
             status_raw = clean_cell(row[chosen["status"]]) if "status" in chosen else "Menunggu"
-            # Status Excel seperti Urgent/Normal dipakai untuk hitung ETA, bukan status barang.
+            # Ubah status 'Closed' menjadi 'Done'
+            if status_raw.lower() == "closed":
+                status = "Done"
+            elif status_raw in STATUSES:
+                status = status_raw
+            else:
+                status = "Menunggu"
+            
             priority = status_raw if status_raw.lower() in ["urgent", "normal"] else "Normal"
-            status = status_raw if status_raw in STATUSES else "Menunggu"
-            eta_start, eta_end, reminder = estimate_dates(po_date, priority)
+
 
             created_value = row[chosen["created_date"]] if "created_date" in chosen else ""
             if pd.isna(created_value) or not str(created_value).strip():
@@ -211,15 +217,20 @@ if not df.empty:
     late_count = int((alerts == "Terlambat — follow up segera").sum())
     reminder_count = int((alerts == "Reminder supplier").sum())
     arrival_count = int((alerts == "Perkiraan datang — cek supplier").sum())
+    
+    done_count = int((df["status"] == "Done").sum())  # Hitung PO yang sudah Done
 else:
     active = pd.DataFrame()
-    late_count = reminder_count = arrival_count = 0
+    late_count = reminder_count = arrival_count = done_count = 0
 
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4, c5 = st.columns(5)  # Menambah 1 kolom lagi
+
 c1.metric("PO aktif", len(active))
 c2.metric("Perlu reminder", reminder_count)
 c3.metric("Dalam rentang kedatangan", arrival_count)
 c4.metric("Terlambat", late_count)
+c5.metric("Selesai (Done)", done_count)
+
 
 tab_add, tab_monitor, tab_manage = st.tabs(["➕ Input PO", "🔔 Monitoring & Reminder", "🗂️ Kelola PO"])
 
