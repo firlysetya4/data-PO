@@ -174,7 +174,7 @@ def import_excel(uploaded_file):
             status_raw = clean_cell(row[chosen["status"]]) if "status" in chosen else "Menunggu"
             # Ubah status 'Closed' menjadi 'Done'
         
-            if status_raw.lower() == "closed":
+            if status_raw.lower() == "Closed":
                 status = "Done"
             elif status_raw in STATUSES:
                 status = status_raw
@@ -219,7 +219,7 @@ if not df.empty:
     late_count = int((alerts == "Terlambat — follow up segera").sum())
     reminder_count = int((alerts == "Reminder supplier").sum())
     arrival_count = int((alerts == "Perkiraan datang — cek supplier").sum())
-    done_count = int((df["status"] == "Done").sum())
+    done_count = int((df["status"] == "Closed").sum())
     # atau jika masih ada 'Closed' dalam data
     done_count = int((df["status"].isin(["Done","Closed"])).sum())
     df['status'] = df['status'].replace({'Closed': 'Done'})
