@@ -224,13 +224,35 @@ else:
     active = pd.DataFrame()
     late_count = reminder_count = arrival_count = done_count = 0
 
-c1, c2, c3, c4, c5 = st.columns(5)  # Menambah 1 kolom lagi
+# Buat container untuk menampilkan tabel hasil filter
+result_container = st.empty()
 
-c1.metric("PO aktif", len(active))
-c2.metric("Perlu reminder", reminder_count)
-c3.metric("Dalam rentang kedatangan", arrival_count)
-c4.metric("Terlambat", late_count)
-c5.metric("Selesai (Done)", done_count)
+# Buat tombol metrik (bisa juga gunakan kolom agar sejajar)
+c1, c2, c3, c4, c5 = st.columns(5)
+
+if c1.button(f"PO aktif\n{len(active)}"):
+    filtered = df[df["status"] == "Menunggu"]
+    result_container.dataframe(filtered)
+
+if c2.button(f"Perlu reminder\n{reminder_count}"):
+    filtered = df[df["status"] == "Menunggu"].copy()
+    filtered = filtered[filtered.apply(lambda r: get_alert(r, today) == "Reminder supplier", axis=1)]
+    result_container.dataframe(filtered)
+
+if c3.button(f"Dalam rentang kedatangan\n{arrival_count}"):
+    filtered = df[df["status"] == "Menunggu"].copy()
+    filtered = filtered[filtered.apply(lambda r: get_alert(r, today) == "Perkiraan datang — cek supplier", axis=1)]
+    result_container.dataframe(filtered)
+
+if c4.button(f"Terlambat\n{late_count}"):
+    filtered = df[df["status"] == "Menunggu"].copy()
+    filtered = filtered[filtered.apply(lambda r: get_alert(r, today) == "Terlambat — follow up segera", axis=1)]
+    result_container.dataframe(filtered)
+
+if c5.button(f"Selesai (Done)\n{done_count}"):
+    filtered = df[df["status"] == "Done"]
+    result_container.dataframe(filtered)
+
 
 
 tab_add, tab_monitor, tab_manage = st.tabs(["➕ Input PO", "🔔 Monitoring & Reminder", "🗂️ Kelola PO"])
