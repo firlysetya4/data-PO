@@ -9,7 +9,8 @@ st.set_page_config(page_title="PO Tracker & Reminder", page_icon="📦", layout=
 # Database disimpan di folder yang sama dengan script. Jangan DROP tabel karena data harus tetap ada.
 DB_PATH = Path(__file__).resolve().parent / "po_tracker.db"
 
-STATUSES = ["Menunggu", "Sudah Datang", "Dibatalkan"]
+STATUSES = ["Menunggu", "Sudah Datang", "Dibatalkan", "Done"]
+
 
 
 def connect_db():
