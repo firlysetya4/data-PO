@@ -41,11 +41,28 @@ def init_db():
                 notes TEXT DEFAULT ''
             )
         """)
-        # Migrasi ringan untuk database dari versi script sebelumnya.
-        existing_columns = {row[1].lower() for row in conn.execute("PRAGMA table_info(purchase_orders)").fetchall()}
+
+        existing_columns = {
+            row[1].lower()
+            for row in conn.execute(
+                "PRAGMA table_info(purchase_orders)"
+            ).fetchall()
+        }
+
         if "currency" not in existing_columns:
-            conn.execute("ALTER TABLE purchase_orders ADD COLUMN currency TEXT DEFAULT ''")
+            conn.execute(
+                "ALTER TABLE purchase_orders ADD COLUMN currency TEXT DEFAULT ''"
+            )
+
+        # Migrasi status Closed menjadi Done
+        conn.execute("""
+            UPDATE purchase_orders
+            SET status = 'Done'
+            WHERE LOWER(TRIM(status)) = 'closed'
+        """)
+
         conn.commit()
+
 
 
 def fetch_orders():
@@ -86,26 +103,48 @@ def date_from_text(value):
         return None
 
 
-def get_alert(row, today):
-    status = str(row.get("status", row.get("Status", ""))).strip()
-    if status == "Dibatalkan":
-        return "Dibatalkan"
-    if status == "Sudah Datang":
-        return "Barang sudah datang"
 
-    start = date_from_text(row.get("eta_start", row.get("ETA Start")))
-    end = date_from_text(row.get("eta_end", row.get("ETA End")))
-    reminder = date_from_text(row.get("reminder_date", row.get("Reminder Date")))
+def get_alert(row, today):
+    status = str(
+        row.get("status", row.get("Status", ""))
+    ).strip().lower()
+
+    # PO selesai atau dibatalkan tidak boleh dihitung sebagai alert
+    if status in ["done", "closed"]:
+        return "Done"
+
+    if status == "dibatalkan":
+        return "Dibatalkan"
+
+    if status != "menunggu":
+        return "Status tidak diketahui"
+
+    start = date_from_text(
+        row.get("eta_start", row.get("ETA Start"))
+    )
+
+    end = date_from_text(
+        row.get("eta_end", row.get("ETA End"))
+    )
+
+    reminder = date_from_text(
+        row.get("reminder_date", row.get("Reminder Date"))
+    )
 
     if start is None or end is None or reminder is None:
         return "Data tanggal tidak valid"
+
     if today > end:
         return "Terlambat — follow up segera"
+
     if start <= today <= end:
         return "Perkiraan datang — cek supplier"
+
     if today >= reminder:
         return "Reminder supplier"
+
     return "Dalam proses"
+
 
 
 def clean_cell(value):
@@ -171,17 +210,47 @@ def import_excel(uploaded_file):
                 raise ValueError("Tanggal PO kosong")
             po_date = pd.to_datetime(date_value, errors="raise").date()
 
-            status_raw = clean_cell(row[chosen["status"]]) if "status" in chosen else "Menunggu"
-            # Ubah status 'Closed' menjadi 'Done'
-        
-            if status_raw.lower() == "Closed":
+
+            status_raw = (
+                clean_cell(row[chosen["status"]])
+                if "status" in chosen
+                else "Menunggu"
+            )
+            
+            # Normalisasi status Excel
+            status_lower = status_raw.strip().lower()
+            
+            if status_lower == "closed":
                 status = "Done"
-            elif status_raw in STATUSES:
-                status = status_raw
+            
+            elif status_lower == "done":
+                status = "Done"
+            
+            elif status_lower == "menunggu":
+                status = "Menunggu"
+            
+            elif status_lower == "sudah datang":
+                status = "Sudah Datang"
+            
+            elif status_lower == "dibatalkan":
+                status = "Dibatalkan"
+            
             else:
                 status = "Menunggu"
             
-            priority = status_raw if status_raw.lower() in ["urgent", "normal"] else "Normal"
+            # Tentukan prioritas
+            priority = (
+                status_raw
+                if status_lower in ["urgent", "normal"]
+                else "Normal"
+            )
+            
+            # Hitung estimasi tanggal
+            eta_start, eta_end, reminder = estimate_dates(
+                po_date,
+                priority
+            )
+
 
 
             created_value = row[chosen["created_date"]] if "created_date" in chosen else ""
