@@ -173,6 +173,7 @@ def import_excel(uploaded_file):
 
             status_raw = clean_cell(row[chosen["status"]]) if "status" in chosen else "Menunggu"
             # Ubah status 'Closed' menjadi 'Done'
+        
             if status_raw.lower() == "closed":
                 status = "Done"
             elif status_raw in STATUSES:
@@ -218,6 +219,11 @@ if not df.empty:
     late_count = int((alerts == "Terlambat — follow up segera").sum())
     reminder_count = int((alerts == "Reminder supplier").sum())
     arrival_count = int((alerts == "Perkiraan datang — cek supplier").sum())
+    done_count = int((df["status"] == "Done").sum())
+    # atau jika masih ada 'Closed' dalam data
+    done_count = int((df["status"].isin(["Done","Closed"])).sum())
+
+
     
     done_count = int((df["status"] == "Done").sum())  # Hitung PO yang sudah Done
 else:
@@ -252,6 +258,8 @@ if c4.button(f"Terlambat\n{late_count}"):
 if c5.button(f"Selesai (Done)\n{done_count}"):
     filtered = df[df["status"] == "Done"]
     result_container.dataframe(filtered)
+    filtered_done = df[df["status"].isin(["Done", "Closed"])]
+
 
 
 
