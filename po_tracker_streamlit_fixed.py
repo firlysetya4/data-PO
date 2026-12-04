@@ -70,15 +70,15 @@ def init_db():
 
 
 
-df = fetch_orders()
-
-if not df.empty:
-    df["status"] = (
-        df["status"]
-        .astype(str)
-        .str.strip()
-        .replace({"Closed": "Done", "closed": "Done"})
-    )
+        df = fetch_orders()
+        
+        if not df.empty:
+            df["status"] = (
+                df["status"]
+                .astype(str)
+                .str.strip()
+                .replace({"Closed": "Done", "closed": "Done"})
+            )
 
 
 
