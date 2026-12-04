@@ -71,15 +71,39 @@ def fetch_orders():
     return pd.DataFrame([dict(row) for row in rows])
 
 
+
 def add_order(values):
+    """
+    Simpan PO hanya jika Nomor PO belum ada.
+    Nomor PO dianggap unik meskipun berbeda huruf besar/kecil
+    atau memiliki spasi di awal/akhir.
+    """
+    po_number = str(values[0]).strip().upper()
+
     with connect_db() as conn:
+        # Cek apakah Nomor PO sudah tersimpan
+        existing = conn.execute("""
+            SELECT id
+            FROM purchase_orders
+            WHERE UPPER(TRIM(doc_num)) = ?
+            LIMIT 1
+        """, (po_number,)).fetchone()
+
+        if existing:
+            return False
+
         conn.execute("""
             INSERT INTO purchase_orders
-            (doc_num, doc_group, bp, status, date, ref_num, currency, doc_total,
-             user, created_date, control, eta_start, eta_end, reminder_date, notes)
+            (doc_num, doc_group, bp, status, date, ref_num,
+             currency, doc_total, user, created_date, control,
+             eta_start, eta_end, reminder_date, notes)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, values)
+
         conn.commit()
+
+    return True
+
 
 
 def update_status(order_id, status):
@@ -195,6 +219,7 @@ def import_excel(uploaded_file):
         )
 
     success = 0
+    duplicates = 0
     errors = []
     for idx, row in df_excel.iterrows():
         try:
@@ -263,16 +288,21 @@ def import_excel(uploaded_file):
             def val(key):
                 return clean_cell(row[chosen[key]]) if key in chosen else ""
 
-            add_order((
+            inserted = add_order((
                 po_number, val("doc_group"), supplier, status, po_date.isoformat(),
                 val("ref_num"), val("currency"), val("doc_total"), val("user"),
-                created_iso, val("control"), eta_start.isoformat(), eta_end.isoformat(),
-                reminder.isoformat(), val("notes")
+                created_iso, val("control"), eta_start.isoformat(),
+                eta_end.isoformat(), reminder.isoformat(), val("notes")
             ))
-            success += 1
+            
+            if inserted:
+                success += 1
+            else:
+                duplicates += 1
+
         except Exception as exc:
             errors.append(f"Baris Excel {idx + 2}: {exc}")
-    return success, errors
+    return success, duplicates, errors
 
 
 init_db()
@@ -360,14 +390,24 @@ with tab_add:
             if not po_number.strip() or not supplier.strip():
                 st.error("Nomor PO dan supplier wajib diisi.")
             else:
-                add_order((
+                inserted = add_order((
                     po_number.strip(), doc_group.strip(), supplier.strip(), "Menunggu",
                     po_date.isoformat(), ref_num.strip(), currency.strip(), doc_total.strip(),
-                    user.strip(), datetime.now().isoformat(timespec="seconds"), control.strip(),
-                    eta_start.isoformat(), eta_end.isoformat(), reminder_date.isoformat(), notes.strip()
+                    user.strip(), datetime.now().isoformat(timespec="seconds"),
+                    control.strip(), eta_start.isoformat(), eta_end.isoformat(),
+                    reminder_date.isoformat(), notes.strip()
                 ))
-                st.success("PO berhasil disimpan.")
+                
+                if inserted:
+                    st.success("PO berhasil disimpan.")
+                else:
+                    st.warning(
+                        f"Nomor PO {po_number.strip()} sudah ada di database. "
+                        "Data tidak disimpan ulang."
+                    )
+                
                 st.rerun()
+
 
     st.divider()
     st.subheader("📁 Upload data PO dari Excel (.xls / .xlsx)")
@@ -375,9 +415,19 @@ with tab_add:
     if uploaded_file is not None:
         if st.button("Import PO dari Excel", key="import_po_button"):
             try:
-                count, errors = import_excel(uploaded_file)
+                count, duplicates, errors = import_excel(uploaded_file)
                 if count:
-                    st.success(f"Berhasil mengimpor {count} PO.")
+                    st.success(f"Berhasil mengimpor {count} PO baru.")
+                
+                if duplicates:
+                    st.info(
+                        f"{duplicates} PO dilewati karena Nomor PO "
+                        "sudah pernah tersimpan."
+                    )
+                
+                if count == 0 and duplicates > 0:
+                    st.warning("Semua PO dalam file sudah pernah diimpor.")
+
                 if errors:
                     st.warning("Ada baris yang tidak berhasil diimpor:")
                     for error in errors[:50]:
