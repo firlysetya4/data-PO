@@ -59,7 +59,6 @@ def init_db():
                 "ALTER TABLE purchase_orders ADD COLUMN currency TEXT DEFAULT ''"
             )
 
-        # Migrasi status Closed menjadi Done
         conn.execute("""
             UPDATE purchase_orders
             SET status = 'Done'
@@ -68,8 +67,8 @@ def init_db():
 
         conn.commit()
 
-
-
+        init_db()
+        
         df = fetch_orders()
         
         if not df.empty:
@@ -77,9 +76,13 @@ def init_db():
                 df["status"]
                 .astype(str)
                 .str.strip()
-                .replace({"Closed": "Done", "closed": "Done"})
+                .replace({
+                    "Closed": "Done",
+                    "closed": "Done"
+                })
             )
-
+        
+        today = date.today()
 
 
 
