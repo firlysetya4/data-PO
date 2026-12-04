@@ -7,7 +7,12 @@ import streamlit as st
 st.set_page_config(page_title="PO Tracker & Reminder", page_icon="📦", layout="wide")
 
 # Database disimpan di folder yang sama dengan script. Jangan DROP tabel karena data harus tetap ada.
-DB_PATH = Path(__file__).resolve().parent / "po_tracker.db"
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DB_PATH = DATA_DIR / "po_tracker.db"
+
 
 STATUSES = ["Menunggu", "Sudah Datang", "Dibatalkan", "Done"]
 
@@ -65,10 +70,16 @@ def init_db():
 
 
 
-def fetch_orders():
-    with connect_db() as conn:
-        rows = conn.execute("SELECT * FROM purchase_orders ORDER BY date DESC, id DESC").fetchall()
-    return pd.DataFrame([dict(row) for row in rows])
+df = fetch_orders()
+
+if not df.empty:
+    df["status"] = (
+        df["status"]
+        .astype(str)
+        .str.strip()
+        .replace({"Closed": "Done", "closed": "Done"})
+    )
+
 
 
 
@@ -363,7 +374,10 @@ if c5.button(f"Selesai (Done)\n{done_count}"):
 
 
 
-tab_add, tab_monitor, tab_manage = st.tabs(["➕ Input PO", "🔔 Monitoring & Reminder", "🗂️ Kelola PO"])
+tab_add, tab_monitor, tab_manage, tab_history = st.tabs(
+    ["➕ Input PO", "🔔 Monitoring & Reminder", "🗂️ Kelola PO", "📜 Riwayat Input"]
+)
+
 
 with tab_add:
     st.subheader("Input Purchase Order")
@@ -483,3 +497,45 @@ with tab_manage:
             delete_order(selected_id)
             st.success("PO berhasil dihapus.")
             st.rerun()
+with tab_history:
+    st.subheader("📜 Riwayat PO yang Pernah Diinput")
+
+    if df.empty:
+        st.info("Belum ada riwayat PO.")
+    else:
+        history = df.copy()
+
+        history["Tanggal Input"] = pd.to_datetime(
+            history["created_date"],
+            errors="coerce"
+        ).dt.strftime("%d-%m-%Y %H:%M")
+
+        history = history.rename(columns={
+            "doc_num": "Nomor PO",
+            "doc_group": "Doc. Group",
+            "bp": "Supplier",
+            "status": "Status",
+            "date": "Tanggal PO",
+            "doc_total": "Total",
+            "currency": "Mata Uang",
+            "notes": "Catatan"
+        })
+
+        st.dataframe(
+            history[
+                [
+                    "id",
+                    "Nomor PO",
+                    "Supplier",
+                    "Tanggal PO",
+                    "Status",
+                    "Total",
+                    "Mata Uang",
+                    "Tanggal Input",
+                    "Catatan"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
+
